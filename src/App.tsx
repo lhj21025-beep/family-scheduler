@@ -25,6 +25,7 @@ import {
 import { auth, db } from "./firebase";
 import SpellingQuiz from "./SpellingQuiz";
 import { uniqueRegistrations, registrationSummary } from "./registration";
+import { eventsInRange, eventOverlapsRange } from "./eventRange";
 import { syncGoogleFamilyCalendar } from "./googleCalendarSync";
 import { listenForegroundPush, registerPushForMember } from "./fcm";
 
@@ -338,7 +339,9 @@ export default function App() {
     setSyncError("");
     const q = query(
       collection(db, "scheduleDays"),
-      where("date", ">=", range.start),
+      // Events live only in their start-day document. A lower date bound would
+      // drop carry-over events. Existing records have no queryable end index,
+      // so read prior start days too and keep only intersecting events below.
       where("date", "<", range.end),
     );
     return onSnapshot(
@@ -347,8 +350,7 @@ export default function App() {
         const rows = s.docs.flatMap((d) =>
           Object.values((d.data() as DayDoc).events ?? {}),
         );
-        rows.sort((a, b) => a.start.localeCompare(b.start));
-        setEvents(rows);
+        setEvents(eventsInRange(rows, range.start, range.end));
         setDataLoading(false);
       },
       (e) => {
@@ -1299,7 +1301,7 @@ export default function App() {
   const todayEvents = events
     .filter(
       (e) =>
-        e.start.slice(0, 10) === today &&
+        eventOverlapsRange(e, today, shiftDate(today, 1)) &&
         e.kind !== "homework-complete" &&
         e.kind !== "approval-alert" &&
         e.memberIds.some((m) => selected.includes(m)),

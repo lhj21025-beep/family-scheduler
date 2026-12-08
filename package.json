@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run test:registration && npm run test:spelling && npm run test:ranking && tsc -b && vite build",
+    "build": "npm run test:registration && npm run test:spelling && npm run test:ranking && npm run test:event-range && tsc -b && vite build",
+    "test:event-range": "node --experimental-strip-types --test tests/eventRange.test.mjs",
     "preview": "vite preview",
     "test:registration": "node --experimental-strip-types --test tests/registration.test.mjs",
     "test:spelling": "node --experimental-strip-types --test tests/spelling.test.mjs",

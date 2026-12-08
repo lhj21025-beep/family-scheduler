@@ -355,7 +355,7 @@ class MainActivity : ComponentActivity() {
         repeat(firstOffset) { calendar.addView(Space(this), gridParams(dp(56))) }
         for (day in 1..month.lengthOfMonth()) {
             val date = month.atDay(day)
-            val dayEvents = filteredEvents().filter { it.date == date.toString() }
+            val dayEvents = filteredEvents().filter { EventRange.onDay(it, date) }
             val cell = TextView(this).apply {
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; setPadding(dp(2), dp(5), dp(2), dp(2))
                 textSize = 13f; text = if (dayEvents.isEmpty()) "$day" else "$day\n${dayEvents.take(3).joinToString("") { "●" }}"
@@ -374,10 +374,10 @@ class MainActivity : ComponentActivity() {
 
     private fun renderWeekGrid(){
         val start=selectedDate.minusDays((selectedDate.dayOfWeek.value-1).toLong());monthTitle.text="${start.monthValue}월 ${start.dayOfMonth}일 – ${start.plusDays(6).monthValue}월 ${start.plusDays(6).dayOfMonth}일";calendar.removeAllViews();calendar.columnCount=7
-        (0..6).forEach{n->val d=start.plusDays(n.toLong());val es=filteredEvents().filter{it.date==d.toString()};calendar.addView(LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=if(d==LocalDate.now())rounded(0xFFF8FBFF.toInt(),4f,0xFFDADCE0.toInt())else rounded(Color.WHITE,4f,0xFFDADCE0.toInt());setPadding(dp(3));addView(TextView(this@MainActivity).apply{text="${listOf("월","화","수","목","금","토","일")[n]} ${d.dayOfMonth}";gravity=Gravity.CENTER;typeface=Typeface.DEFAULT_BOLD});es.take(6).forEach{e->addView(TextView(this@MainActivity).apply{text="${if(e.allDay)"" else e.start.drop(11).take(5)+" "}${e.title}";textSize=9f;setTextColor(Color.WHITE);setPadding(dp(2));background=rounded(eventColor(e),5f);setOnClickListener{showEventDetails(e)}})};setOnClickListener{selectedDate=d;renderAgenda()}},gridParams(dp(360)))};renderAgenda()
+        (0..6).forEach{n->val d=start.plusDays(n.toLong());val es=filteredEvents().filter{EventRange.onDay(it, d)};calendar.addView(LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;background=if(d==LocalDate.now())rounded(0xFFF8FBFF.toInt(),4f,0xFFDADCE0.toInt())else rounded(Color.WHITE,4f,0xFFDADCE0.toInt());setPadding(dp(3));addView(TextView(this@MainActivity).apply{text="${listOf("월","화","수","목","금","토","일")[n]} ${d.dayOfMonth}";gravity=Gravity.CENTER;typeface=Typeface.DEFAULT_BOLD});es.take(6).forEach{e->addView(TextView(this@MainActivity).apply{text="${if(e.allDay)"" else e.start.drop(11).take(5)+" "}${e.title}";textSize=9f;setTextColor(Color.WHITE);setPadding(dp(2));background=rounded(eventColor(e),5f);setOnClickListener{showEventDetails(e)}})};setOnClickListener{selectedDate=d;renderAgenda()}},gridParams(dp(360)))};renderAgenda()
     }
 
-    private fun renderDayGrid(){monthTitle.text=selectedDate.format(DateTimeFormatter.ofPattern("yyyy년 M월 d일"));calendar.removeAllViews();calendar.columnCount=1;filteredEvents().filter{it.date==selectedDate.toString()}.forEach{e->calendar.addView(TextView(this).apply{text="${if(e.allDay)"종일" else e.start.drop(11).take(5)}   ${e.title}";textSize=14f;setTextColor(Color.WHITE);setPadding(dp(10));background=rounded(eventColor(e),6f);setOnClickListener{showEventDetails(e)}},GridLayout.LayoutParams().apply{width=ViewGroup.LayoutParams.MATCH_PARENT;height=dp(48);setMargins(dp(6),dp(3),dp(6),dp(3))})};renderAgenda()}
+    private fun renderDayGrid(){monthTitle.text=selectedDate.format(DateTimeFormatter.ofPattern("yyyy년 M월 d일"));calendar.removeAllViews();calendar.columnCount=1;filteredEvents().filter{EventRange.onDay(it, selectedDate)}.forEach{e->calendar.addView(TextView(this).apply{text="${if(e.allDay)"종일" else e.start.drop(11).take(5)}   ${e.title}";textSize=14f;setTextColor(Color.WHITE);setPadding(dp(10));background=rounded(eventColor(e),6f);setOnClickListener{showEventDetails(e)}},GridLayout.LayoutParams().apply{width=ViewGroup.LayoutParams.MATCH_PARENT;height=dp(48);setMargins(dp(6),dp(3),dp(6),dp(3))})};renderAgenda()}
 
     private fun eventColor(e:FamilyEvent)=when{e.completed->0xFF9AA0A6.toInt();e.kind=="homework"&&e.title.contains("엘리하이")->0xFF06B6D4.toInt();e.kind=="homework"&&e.title.contains("학교숙제")->0xFFF59E0B.toInt();e.kind=="homework"->0xFFEC4899.toInt();else->members.firstOrNull{e.memberIds.contains(it.id)}?.color?:0xFF4285F4.toInt()}
 
@@ -386,7 +386,7 @@ class MainActivity : ComponentActivity() {
     private fun renderAgenda() {
         selectedTitle.text = selectedDate.format(DateTimeFormatter.ofPattern("M월 d일 EEEE"))
         eventList.removeAllViews()
-        val events = filteredEvents().filter { it.date == selectedDate.toString() }
+        val events = filteredEvents().filter { EventRange.onDay(it, selectedDate) }
         if (events.isEmpty()) {
             eventList.addView(TextView(this).apply { text = "등록된 일정이 없습니다."; setTextColor(0xFF94A3B8.toInt()); gravity = Gravity.CENTER; setPadding(0, dp(34), 0, dp(34)) })
             return

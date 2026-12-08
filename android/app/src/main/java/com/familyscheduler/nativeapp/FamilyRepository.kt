@@ -68,14 +68,17 @@ class FamilyRepository {
 
     fun listenMonth(month: YearMonth, update: (List<FamilyEvent>) -> Unit, error: (Exception) -> Unit) {
         monthListener?.remove()
-        val start = month.minusMonths(1).atDay(1).toString()
-        val end = month.plusMonths(2).atDay(1).toString()
+        val start = month.minusMonths(1).atDay(1)
+        val end = month.plusMonths(2).atDay(1)
         monthListener = db.collection("scheduleDays")
-            .whereGreaterThanOrEqualTo("date", start).whereLessThan("date", end)
+            // Existing events are stored only under their start day. Read earlier
+            // documents too, including long events crossing month/year boundaries.
+            .whereLessThan("date", end.toString())
             .addSnapshotListener { snapshots, e ->
                 if (e != null) return@addSnapshotListener error(e)
                 val events = snapshots?.documents.orEmpty().flatMap { parseEvents(it) }
-                    .filter { it.kind != "approval-alert" }
+                    .filter { it.kind != "approval-alert" && EventRange.overlaps(it, start, end) }
+                    .distinctBy { it.id }
                     .sortedBy { it.start }
                 update(events)
             }

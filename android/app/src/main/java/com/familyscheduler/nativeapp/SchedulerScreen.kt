@@ -517,7 +517,7 @@ private fun MonthCalendar(
                                     maxLines = 1,
                                 )
                             }
-                            val dayEvents = events.filter { it.date == date.toString() }
+                            val dayEvents = events.filter { EventRange.onDay(it, date) }
                             dayEvents.take(4).forEach { event -> EventPill(event, onEvent, 8) }
                             if (dayEvents.size > 4) {
                                 Text(
@@ -623,9 +623,10 @@ private fun TimeCalendar(
                         }
                     }
 
-                    timedEvents.filter { it.date == day.toString() }.forEach { event ->
+                    timedEvents.filter { EventRange.onDay(it, day) }.forEach { event ->
                         TimedEventBlock(
                             event = event,
+                            day = day,
                             hourHeight = hourHeight,
                             hourHeightPx = hourHeightPx,
                             dayWidthPx = dayWidthPx,
@@ -675,7 +676,7 @@ private fun AllDayLane(
                 Modifier.weight(1f).border(0.5.dp, GoogleBorder)
                     .padding(horizontal = if (compactWeek) 1.dp else 2.dp, vertical = if (compactWeek) 1.dp else 2.dp)
             ) {
-                val dayAll = allDayEvents.filter { it.date == day.toString() }
+                val dayAll = allDayEvents.filter { EventRange.onDay(it, day) }
                 if (dayAll.isEmpty()) {
                     Spacer(Modifier.height(4.dp))
                 } else {
@@ -690,6 +691,7 @@ private fun AllDayLane(
 @Composable
 private fun TimedEventBlock(
     event: FamilyEvent,
+    day: LocalDate,
     hourHeight: androidx.compose.ui.unit.Dp,
     hourHeightPx: Float,
     dayWidthPx: Float,
@@ -697,14 +699,13 @@ private fun TimedEventBlock(
     onMoveEvent: (FamilyEvent, LocalDateTime) -> Unit,
     onResizeEvent: (FamilyEvent, Long) -> Unit,
 ) {
-    val start = remember(event.start) { runCatching { LocalDateTime.parse(event.start) }.getOrNull() }
-    val end = remember(event.end) {
-        event.end?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
-    }
-    if (start == null) return
-
-    val startMinutes = start.hour * 60 + start.minute
-    val duration = (end?.let { Duration.between(start, it).toMinutes() } ?: 60L).coerceIn(30L, 720L)
+    val span = EventRange.interval(event) ?: return
+    val segment = EventRange.segment(event, day) ?: return
+    val start = span.start
+    val startMinutes = segment.start.hour * 60 + segment.start.minute
+    val duration = Duration.between(segment.start, segment.end).toMinutes().coerceAtLeast(1L)
+    val originalDuration = Duration.between(span.start, span.end).toMinutes()
+    val canResize = !event.googleImported && segment.end == span.end
     var dragX by remember(event.id, event.start) { mutableFloatStateOf(0f) }
     var dragY by remember(event.id, event.start) { mutableFloatStateOf(0f) }
     var resizeY by remember(event.id, event.end) { mutableFloatStateOf(0f) }
@@ -745,14 +746,14 @@ private fun TimedEventBlock(
             .padding(horizontal = 3.dp, vertical = 2.dp)
     ) {
         Text(
-            "${event.start.drop(11).take(5)} ${event.title}",
+            "${if (segment.start > span.start) "← 이어짐 " else ""}${segment.start.toLocalTime()}–${if (segment.end.toLocalDate() > day) "24:00" else segment.end.toLocalTime().toString()} ${event.title}",
             color = Color.White,
             fontSize = 9.sp,
             lineHeight = 11.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(bottom = 7.dp),
         )
-        if (!event.googleImported) {
+        if (canResize) {
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(8.dp)
                     .background(Color.White.copy(alpha = 0.28f), RoundedCornerShape(3.dp))
@@ -765,7 +766,7 @@ private fun TimedEventBlock(
                                     if (hourHeightPx > 0f) ((resizeY / hourHeightPx) * 60f).roundToInt()
                                     else 0
                                 val snapped = (minuteDelta / 5f).roundToInt() * 5
-                                val nextDuration = (duration + snapped).coerceAtLeast(30L)
+                                val nextDuration = (originalDuration + snapped).coerceAtLeast(30L)
                                 resizeY = 0f
                                 onResizeEvent(event, nextDuration)
                             },

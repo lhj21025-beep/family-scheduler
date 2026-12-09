@@ -22,13 +22,15 @@ class SpellingQuizDialog(
     private val activity: Activity,
     private val member: String,
     private val onClosed: () -> Unit = {},
+    private val fromReminder: Boolean = false,
 ) {
     private val db = FirebaseFirestore.getInstance()
     private val today = LocalDate.now(ZoneId.of("Asia/Seoul"))
     private val spellingStartDay = LocalDate.of(2026, 10, 22)
     private var selectedDay = today
     private var subject = "spelling"
-    private var page = "overview"
+    private var page = if (fromReminder) "study" else "overview"
+    private var chooseReminderSubject = fromReminder
     private var reviewMember = member
     private var reviewSubject = "total"
     private var screenRequest = 0
@@ -181,6 +183,8 @@ class SpellingQuizDialog(
         load()
     }
 
+    fun dismiss() { if (::dialog.isInitialized) dialog.dismiss() }
+
     private fun load(day: LocalDate = selectedDay) {
         selectedDay = day
         val target = db.collection("scheduleDays").document(day.toString())
@@ -188,6 +192,11 @@ class SpellingQuizDialog(
         box.addView(text("문제를 준비하고 있습니다…"))
         target.get().addOnSuccessListener { snap ->
             if (selectedDay != day) return@addOnSuccessListener
+            if (chooseReminderSubject) {
+                // Re-check on tap: a subject may have been completed on another device.
+                subject = QuizReminder.firstMissing(snap.data, member)
+                chooseReminderSubject = false
+            }
             val quiz = snap.get(quizField) as? Map<*, *>
             if (needsUpgrade(quiz)) {
                 ensurePastQuizzes(

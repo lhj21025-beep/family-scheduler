@@ -119,13 +119,16 @@ class FamilyRepository {
     }
 
     fun registerPushToken() {
+        val user = auth.currentUser ?: return
+        val member = QuizReminder.memberForEmail(user.email) ?: return
         FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+            if (auth.currentUser?.uid != user.uid) return@addOnSuccessListener
             val key = MessageDigest.getInstance("SHA-256")
                 .digest(token.toByteArray())
                 .joinToString("") { "%02x".format(it) }
             val value = mapOf(
                 "token" to token,
-                "memberId" to signedMember(),
+                "memberId" to member,
                 "platform" to "android",
                 "updatedAt" to nowIso(),
             )

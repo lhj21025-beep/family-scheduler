@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
     private var searchQuery = ""
     private var composeEvents by mutableStateOf(emptyList<FamilyEvent>())
     private var composeLoading by mutableStateOf(false)
+    private var quizDialog: SpellingQuizDialog? = null
 
     private lateinit var monthTitle: TextView
     private lateinit var calendar: GridLayout
@@ -79,7 +80,30 @@ class MainActivity : ComponentActivity() {
         if (repo.isLoggedIn()) showCalendar() else showLogin()
     }
 
-    override fun onDestroy() { repo.close(); super.onDestroy() }
+    override fun onDestroy() { quizDialog?.dismiss(); repo.close(); super.onDestroy() }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (repo.isLoggedIn()) handleQuizReminder()
+    }
+
+    private fun openQuiz(fromReminder: Boolean = false) {
+        quizDialog?.dismiss()
+        quizDialog = SpellingQuizDialog(this, repo.signedMember(),
+            onClosed = { quizDialog = null }, fromReminder = fromReminder).also { it.show() }
+    }
+
+    private fun handleQuizReminder() {
+        if (intent?.getStringExtra("type") != QuizReminder.TYPE || !repo.isLoggedIn()) return
+        val recipient = intent.getStringExtra("memberId")
+        intent.removeExtra("type") // Consume once, including activity recreation.
+        if (recipient != repo.signedMember()) {
+            toast("이 알림을 받은 가족 계정으로 로그인해주세요.")
+            return
+        }
+        openQuiz(fromReminder = true)
+    }
 
     private fun showLogin() {
         val page = LinearLayout(this).apply {
@@ -145,7 +169,7 @@ class MainActivity : ComponentActivity() {
                 onNotice = { showNoticeInfo() },
                 onStats = { showStats() },
                 onHomework = { date -> selectedDate = date; showHomeworkDialog() },
-                onSpellingQuiz = { SpellingQuizDialog(this, repo.signedMember()).show() },
+                onSpellingQuiz = { openQuiz() },
                 showGoogleSync = repo.signedMember() == "me",
                 onGoogleSync = { startGoogleCalendarSync() },
                 approvalCount = if (repo.signedMember() == "me" || repo.signedMember() == "wife") approvals.count { it.status == "pending" } else 0,
@@ -161,6 +185,7 @@ class MainActivity : ComponentActivity() {
         repo.registerPushToken()
         rebuildLocalAlarms()
         listenMonth()
+        window.decorView.post { if (!isFinishing && !isDestroyed) handleQuizReminder() }
     }
 
     private fun startGoogleCalendarSync() {

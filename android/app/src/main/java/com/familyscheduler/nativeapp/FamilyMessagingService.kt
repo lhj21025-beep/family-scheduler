@@ -22,6 +22,8 @@ class FamilyMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
+        val quizReminder = message.data["type"] == QuizReminder.TYPE
+        if (quizReminder && !QuizReminder.canDisplay(message.data, FirebaseAuth.getInstance().currentUser?.email)) return
         AlarmScheduler.createChannel(this)
         val title = message.notification?.title
             ?: message.data["title"]
@@ -29,10 +31,18 @@ class FamilyMessagingService : FirebaseMessagingService() {
         val body = message.notification?.body
             ?: message.data["body"]
             ?: "새로운 가족 알림이 있습니다."
+        val notificationId = if (quizReminder) message.data["tag"].orEmpty().hashCode()
+            else (System.currentTimeMillis() and 0x7fffffff).toInt()
+        val launch = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (quizReminder) {
+            launch.putExtra("type", QuizReminder.TYPE)
+            launch.putExtra("memberId", message.data["memberId"])
+        }
         val open = PendingIntent.getActivity(
             this,
-            (System.currentTimeMillis() and 0x7fffffff).toInt(),
-            Intent(this, MainActivity::class.java),
+            notificationId,
+            launch,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(this, AlarmScheduler.CHANNEL_ID)
@@ -42,13 +52,14 @@ class FamilyMessagingService : FirebaseMessagingService() {
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(quizReminder)
             .setContentIntent(open)
             .build()
         if (Build.VERSION.SDK_INT < 33 ||
             ActivityCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         ) {
             NotificationManagerCompat.from(this).notify(
-                (System.currentTimeMillis() and 0x7fffffff).toInt(),
+                notificationId,
                 notification,
             )
         }

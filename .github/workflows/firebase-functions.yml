@@ -47,9 +47,9 @@ jobs:
         working-directory: functions
         run: npm install
 
-      - name: Build functions
+      - name: Build and test functions
         working-directory: functions
-        run: npm run build
+        run: npm test
 
-      - name: Deploy scheduler, homework completion, and daily spelling functions
-        run: npx --yes firebase-tools@13.35.1 deploy --only functions:sendScheduleReminders,functions:notifyDailyHomeworkComplete,functions:generateDailySpellingQuiz --project family-scheduler-44a8e --non-interactive
+      - name: Deploy scheduler, homework completion, and daily quiz functions
+        run: npx --yes firebase-tools@13.35.1 deploy --only functions:sendScheduleReminders,functions:notifyDailyHomeworkComplete,functions:generateDailySpellingQuiz,functions:sendDailyQuizReminders --project family-scheduler-44a8e --non-interactive

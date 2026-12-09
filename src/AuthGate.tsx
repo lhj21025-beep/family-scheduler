@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth'
 import type { User } from 'firebase/auth'
 import { auth } from './firebase'
+import { syncPushMember } from './quizReminder'
 
 export type FamilyMember = 'me' | 'wife' | 'son'
 
@@ -25,6 +26,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     return onAuthStateChanged(auth, currentUser => {
+      const signed = Object.entries(accounts).find(([, a]) => a.email === currentUser?.email)?.[0] as FamilyMember | undefined
+      void syncPushMember(signed ?? null).catch(console.warn)
       setUser(currentUser)
       setLoading(false)
     })

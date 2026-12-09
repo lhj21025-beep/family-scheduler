@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { collection, doc, getDocs, onSnapshot, query, runTransaction, where } from "firebase/firestore";
 import { db } from "./firebase";
 import {
@@ -8,6 +8,7 @@ import { ENGLISH_START_DAY, fallbackEnglishQuiz, needsEnglishQuiz } from "./engl
 import { rankingMonths, rankingMonthRange, rankingWeeks, rankingWeekRange } from "./rankingPeriod";
 import "./spelling.css";
 import { analyzeLearning, type WrongQuestion } from "./quizAnalytics";
+import { firstMissingSubject } from "./quizReminder";
 
 const people: { id: SpellingMember; label: string }[] = [
   { id: "me", label: "아빠" },
@@ -28,8 +29,8 @@ function weekStart(day: string): string {
 }
 
 export default function SpellingQuiz({
-  member, close,
-}: { member: SpellingMember; close: () => void }) {
+  member, close, fromReminder = false,
+}: { member: SpellingMember; close: () => void; fromReminder?: boolean }) {
   const today = kstDay();
   const [todayQuiz, setTodayQuiz] = useState<DailySpellingQuiz | null>(null);
   const [todayEnglishQuiz, setTodayEnglishQuiz] = useState<DailySpellingQuiz | null>(null);
@@ -49,7 +50,9 @@ export default function SpellingQuiz({
   const [view, setView] = useState<QuizView>("today");
   const [selectedDate, setSelectedDate] = useState(today);
   const [subject, setSubject] = useState<QuizSubject>("spelling");
-  const [page, setPage] = useState<'overview' | 'study' | 'review' | 'ranking'>('overview');
+  const [page, setPage] = useState<'overview' | 'study' | 'review' | 'ranking'>(fromReminder ? 'study' : 'overview');
+  const reminderRouted = useRef(!fromReminder);
+  const [reminderWaiting, setReminderWaiting] = useState(fromReminder);
   const [reviewMember, setReviewMember] = useState<SpellingMember>(member);
   const [reviewSubject, setReviewSubject] = useState<RankSubject>('total');
   const [historyError, setHistoryError] = useState('');
@@ -65,14 +68,20 @@ export default function SpellingQuiz({
 
   useEffect(() => {
     const ref = doc(db, "scheduleDays", today);
-    const stop = onSnapshot(ref, snap => {
+    const stop = onSnapshot(ref, { includeMetadataChanges: true }, snap => {
       const item = snap.data() as DayRow | undefined;
+      if (!reminderRouted.current && !snap.metadata.fromCache) {
+        setSubject(firstMissingSubject(item, member));
+        reminderRouted.current = true;
+        setReminderWaiting(false);
+      }
       setTodayQuiz(item?.spellingQuiz ?? null);
       setTodayEnglishQuiz(item?.englishQuiz ?? null);
       if (item?.spellingQuiz && !needsQuizUpgrade(item.spellingQuiz) &&
           item?.englishQuiz && !needsEnglishQuiz(item.englishQuiz)) setLoading(false);
     }, err => {
       setError("오늘 시험을 불러오지 못했습니다: " + err.message);
+      setReminderWaiting(false);
       setLoading(false);
     });
 
@@ -373,9 +382,9 @@ export default function SpellingQuiz({
         )}
 
         {error && <div className="spelling-error" role="alert">{error}</div>}
-        {loading && !activeQuiz && view === "today" && <p>오늘의 문제를 준비하고 있습니다.</p>}
+        {(reminderWaiting || (loading && !activeQuiz && view === "today")) && <p>오늘의 문제를 준비하고 있습니다.</p>}
 
-        {activeQuiz && (
+        {activeQuiz && !reminderWaiting && (
           <>
             <div className="spelling-progress-card">
               <div><small>{subject === "spelling" ? "맞춤법" : "영어"}</small><strong>{viewTitle} 학습</strong></div>

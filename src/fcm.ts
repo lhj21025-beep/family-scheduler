@@ -1,11 +1,15 @@
 import { getMessaging, getToken, isSupported, onMessage } from 'firebase/messaging'
 import { doc, setDoc } from 'firebase/firestore'
-import { db, firebaseApp } from './firebase'
+import { auth, db, firebaseApp } from './firebase'
+import { syncPushMember } from './quizReminder'
 
 const FAMILY_ID = 'family-main'
 const VAPID_KEY = import.meta.env.VITE_FIREBASE_VAPID_KEY ?? ''
 
 export async function registerPushForMember(memberId: 'me' | 'wife' | 'son') {
+  const user = auth.currentUser
+  if (!user) return
+  await syncPushMember(memberId)
   if (!VAPID_KEY) throw new Error('VITE_FIREBASE_VAPID_KEY가 설정되지 않았습니다.')
   if (!('Notification' in window) || !('serviceWorker' in navigator)) throw new Error('이 기기는 웹 푸시를 지원하지 않습니다.')
   if (!(await isSupported())) throw new Error('이 브라우저에서는 Firebase 웹 푸시를 지원하지 않습니다.')
@@ -24,6 +28,7 @@ export async function registerPushForMember(memberId: 'me' | 'wife' | 'son') {
   if (!token) throw new Error('FCM 등록 토큰을 받지 못했습니다.')
 
   const deviceKey = await tokenKey(token)
+  if (auth.currentUser?.uid !== user.uid) return
   await setDoc(doc(db, 'familyData', FAMILY_ID), {
     pushTokens: {
       [deviceKey]: {
@@ -43,14 +48,14 @@ async function tokenKey(token: string) {
   return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
-export async function listenForegroundPush(onPush: (title: string, body: string) => void) {
+export async function listenForegroundPush(onPush: (title: string, body: string, data: Record<string, string>) => void) {
   if (!('Notification' in window) || !(await isSupported())) return () => undefined
   try {
     const messaging = getMessaging(firebaseApp)
     return onMessage(messaging, payload => {
       const title = payload.notification?.title ?? payload.data?.title ?? '우리 가족 스케줄러'
       const body = payload.notification?.body ?? payload.data?.body ?? '새로운 가족 알림이 있습니다.'
-      onPush(title, body)
+      onPush(title, body, payload.data ?? {})
     })
   } catch (error) {
     console.error('FCM foreground listener failed', error)

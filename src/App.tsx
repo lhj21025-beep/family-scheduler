@@ -24,6 +24,8 @@ import {
 } from "firebase/firestore";
 import { auth, db } from "./firebase";
 import SpellingQuiz from "./SpellingQuiz";
+import { quizLinkMember } from "./quizReminder";
+import { kstDay } from "./spellingQuiz";
 import { uniqueRegistrations, registrationSummary } from "./registration";
 import { eventsInRange, eventOverlapsRange } from "./eventRange";
 import { syncGoogleFamilyCalendar } from "./googleCalendarSync";
@@ -285,6 +287,8 @@ export default function App() {
   const [googleSyncBusy, setGoogleSyncBusy] = useState(false);
   const [googleSyncStatus, setGoogleSyncStatus] = useState("");
   const [spellingOpen, setSpellingOpen] = useState(false);
+  const [quizFromReminder, setQuizFromReminder] = useState(false);
+  const [quizEntryKey, setQuizEntryKey] = useState(0);
   const [homeworkRepeat, setHomeworkRepeat] = useState<Repeat>("daily");
   const [homeworkAlternateRepeat, setHomeworkAlternateRepeat] = useState(false);
   const [homeworkRepeatCount, setHomeworkRepeatCount] = useState(2);
@@ -482,16 +486,39 @@ export default function App() {
   }, [currentMember]);
 
   useEffect(() => {
+    const recipient = quizLinkMember(window.location.search);
+    if (!recipient || !currentMember) return;
+    if (recipient !== currentMember) {
+      flash('이 알림을 받은 가족 계정으로 로그인해주세요.');
+      return;
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.delete('openQuiz'); url.searchParams.delete('member');
+    window.history.replaceState(null, '', url);
+    setQuizFromReminder(true);
+    setQuizEntryKey(key => key + 1);
+    setSpellingOpen(true);
+  }, [currentMember]);
+
+  useEffect(() => {
     let stop: (() => void) | undefined;
-    void listenForegroundPush((title, body) => {
+    let disposed = false;
+    void listenForegroundPush((title, body, data) => {
+      if (disposed) return;
+      if (data.type === 'daily_quiz_reminder' &&
+          (data.memberId !== currentMember || data.date !== kstDay())) return;
       flash(title);
-      if ("Notification" in window && Notification.permission === "granted")
-        new Notification(title, { body });
+      if ("Notification" in window && Notification.permission === "granted") {
+        void navigator.serviceWorker.ready.then(registration => registration.showNotification(title, {
+          body, icon: `${import.meta.env.BASE_URL}favicon.svg`, tag: data.tag,
+          data: { link: data.link ?? import.meta.env.BASE_URL },
+        })).catch(console.warn);
+      }
     }).then((unsubscribe) => {
-      stop = unsubscribe;
+      if (disposed) unsubscribe(); else stop = unsubscribe;
     });
-    return () => stop?.();
-  }, []);
+    return () => { disposed = true; stop?.(); };
+  }, [currentMember]);
 
   const visible = useMemo(
     () => events.filter((e) => e.kind !== "approval-alert" && e.memberIds.some((m) => selected.includes(m))),
@@ -1737,7 +1764,8 @@ export default function App() {
       )}
       {notice && <div className="toast">✓ {notice}</div>}
       {spellingOpen && currentMember && (
-        <SpellingQuiz member={currentMember} close={() => setSpellingOpen(false)} />
+        <SpellingQuiz key={quizEntryKey} member={currentMember} fromReminder={quizFromReminder}
+          close={() => { setSpellingOpen(false); setQuizFromReminder(false); }} />
       )}
       {homeworkOpen && (
         <div

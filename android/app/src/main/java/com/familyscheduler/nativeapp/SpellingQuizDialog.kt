@@ -23,14 +23,17 @@ class SpellingQuizDialog(
     private val member: String,
     private val onClosed: () -> Unit = {},
     private val fromReminder: Boolean = false,
+    initialQuizDate: String? = null,
+    initialSubject: String? = null,
 ) {
     private val db = FirebaseFirestore.getInstance()
     private val today = LocalDate.now(ZoneId.of("Asia/Seoul"))
     private val spellingStartDay = LocalDate.of(2026, 10, 22)
-    private var selectedDay = today
-    private var subject = "spelling"
+    private val targetedReminder = QuizReminder.validTarget(initialQuizDate, initialSubject)
+    private var selectedDay = if (targetedReminder) LocalDate.parse(initialQuizDate) else today
+    private var subject = if (targetedReminder) initialSubject!! else "spelling"
     private var page = if (fromReminder) "study" else "overview"
-    private var chooseReminderSubject = fromReminder
+    private var chooseReminderSubject = fromReminder && !targetedReminder
     private var reviewMember = member
     private var reviewSubject = "total"
     private var screenRequest = 0

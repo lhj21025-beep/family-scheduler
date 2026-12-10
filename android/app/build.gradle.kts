@@ -61,6 +61,7 @@ dependencies {
     implementation("com.google.firebase:firebase-auth-ktx")
     implementation("com.google.firebase:firebase-firestore-ktx")
     implementation("com.google.firebase:firebase-messaging-ktx")
+    implementation("com.google.firebase:firebase-functions")
     implementation("com.github.usingsky:KoreanLunarCalendar:0.4.0")
     testImplementation("junit:junit:4.13.2")
 }

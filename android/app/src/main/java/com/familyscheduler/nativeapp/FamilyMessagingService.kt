@@ -22,7 +22,7 @@ class FamilyMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
-        val quizReminder = message.data["type"] == QuizReminder.TYPE
+        val quizReminder = QuizReminder.isQuiz(message.data["type"])
         if (quizReminder && !QuizReminder.canDisplay(message.data, FirebaseAuth.getInstance().currentUser?.email)) return
         AlarmScheduler.createChannel(this)
         val title = message.notification?.title
@@ -36,8 +36,10 @@ class FamilyMessagingService : FirebaseMessagingService() {
         val launch = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         if (quizReminder) {
-            launch.putExtra("type", QuizReminder.TYPE)
+            launch.putExtra("type", message.data["type"])
             launch.putExtra("memberId", message.data["memberId"])
+            launch.putExtra("quizDate", message.data["quizDate"])
+            launch.putExtra("subject", message.data["subject"])
         }
         val open = PendingIntent.getActivity(
             this,

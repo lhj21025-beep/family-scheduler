@@ -11,6 +11,9 @@ import android.widget.*
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.functions.FirebaseFunctionsException
+import androidx.appcompat.app.AlertDialog
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -25,6 +28,8 @@ internal class QuizCompletionView(private val activity: Activity, private val me
     private var request = 0
     private var verified = false
     private var failure = ""
+    private var sending = false
+    private var confirmation: AlertDialog? = null
     private var days = emptyMap<String, Map<String, Any>>()
     private lateinit var root: LinearLayout
     private val blue = 0xFF2457D6.toInt()
@@ -51,13 +56,38 @@ internal class QuizCompletionView(private val activity: Activity, private val me
         parent.addView(column().apply { setPadding(dp(10), dp(8), dp(10), dp(8)); background = background(Color.WHITE); body() },
             LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(5), 0, dp(5)) })
     }
-    fun close() { request++; listener?.remove(); listener = null; monthKey = null; verified = false }
+    fun close() { request++; listener?.remove(); listener = null; monthKey = null; verified = false; confirmation?.dismiss(); confirmation = null }
     fun show(parent: LinearLayout) { root = column(); parent.addView(root); render() }
     private fun select(day: LocalDate) {
         selected = day.coerceIn(QuizCompletion.START, today); render()
         root.post { root.requestRectangleOnScreen(android.graphics.Rect(0, 0, root.width, dp(100)), true) }
     }
     private fun status(day: LocalDate, id: String) = QuizCompletion.subjects.map { (s, _) -> QuizCompletion.status(day, days[day.toString()], id, s) }
+
+    private fun confirmNudge(id: String, name: String, subject: String, label: String) {
+        if (sending) return
+        val date = selected.toString()
+        confirmation = AlertDialog.Builder(activity).setTitle("퀴즈 완료 독려")
+            .setMessage("$name 님에게 $date $label 퀴즈 완료 독려 알림을 보낼까요?\n\n같은 사람에게는 5분 간격으로 보낼 수 있어요.")
+            .setNegativeButton("취소", null).setPositiveButton("알림 보내기") { _, _ ->
+                sending = true; render()
+                FirebaseFunctions.getInstance("asia-northeast3").getHttpsCallable("sendQuizCompletionNudge")
+                    .call(mapOf("memberId" to id, "quizDate" to date, "subject" to subject))
+                    .addOnCompleteListener(activity) { task ->
+                        sending = false
+                        val message = if (task.isSuccessful) when ((task.result.data as? Map<*, *>)?.get("status")) {
+                            "sent" -> "$name 님에게 독려 알림을 보냈어요."
+                            "already_completed" -> "이미 완료한 퀴즈예요. 알림을 보내지 않았어요."
+                            "no_device" -> "알림을 받을 기기가 없어요. 상대방이 앱에서 로그인하고 알림을 켜야 해요."
+                            else -> "전송 결과를 확인하지 못했어요."
+                        } else (task.exception as? FirebaseFunctionsException)?.message ?: "알림을 보내지 못했어요. 인터넷 연결을 확인해주세요."
+                        if (!activity.isFinishing && !activity.isDestroyed) {
+                            Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
+                            if (monthKey != null) render()
+                        }
+                    }
+            }.create().also { it.show() }
+    }
 
     private fun render() {
         root.removeAllViews()
@@ -109,7 +139,10 @@ internal class QuizCompletionView(private val activity: Activity, private val me
                 addView(text("$name${if (id == member) " · 나" else ""}    ${states.count { it.done }}/${states.count { it.eligible }}과목 완료", 17f, true))
                 states.forEachIndexed { index, state ->
                     val color = if (state.done) green else if (!state.eligible) muted else amber
-                    addView(text("${QuizCompletion.subjects[index].second}   ${if (state.done) "✓ " else ""}${state.label}${state.score?.let { " · $it/3점" }.orEmpty()}", 14f, true, color))
+                    val (subject, label) = QuizCompletion.subjects[index]
+                    if (state.eligible && !state.done) {
+                        addView(button("$label · 미완료  🔔 ${if (sending) "전송 중…" else "독려하기"}", !sending) { confirmNudge(id, name, subject, label) })
+                    } else addView(text("$label   ${if (state.done) "✓ " else ""}${state.label}${state.score?.let { " · $it/3점" }.orEmpty()}", 14f, true, color))
                     addView(text(when {
                         state.done -> QuizCompletion.submittedTime(state.submittedAt)
                         !state.eligible -> "이 날짜에는 아직 시작되지 않은 과목이에요."

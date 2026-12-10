@@ -88,21 +88,29 @@ class MainActivity : ComponentActivity() {
         if (repo.isLoggedIn()) handleQuizReminder()
     }
 
-    private fun openQuiz(fromReminder: Boolean = false) {
+    private fun openQuiz(fromReminder: Boolean = false, quizDate: String? = null, subject: String? = null) {
         quizDialog?.dismiss()
         quizDialog = SpellingQuizDialog(this, repo.signedMember(),
-            onClosed = { quizDialog = null }, fromReminder = fromReminder).also { it.show() }
+            onClosed = { quizDialog = null }, fromReminder = fromReminder,
+            initialQuizDate = quizDate, initialSubject = subject).also { it.show() }
     }
 
     private fun handleQuizReminder() {
-        if (intent?.getStringExtra("type") != QuizReminder.TYPE || !repo.isLoggedIn()) return
+        val type = intent?.getStringExtra("type")
+        if (!QuizReminder.isQuiz(type) || !repo.isLoggedIn()) return
         val recipient = intent.getStringExtra("memberId")
-        intent.removeExtra("type") // Consume once, including activity recreation.
         if (recipient != repo.signedMember()) {
             toast("이 알림을 받은 가족 계정으로 로그인해주세요.")
             return
         }
-        openQuiz(fromReminder = true)
+        intent.removeExtra("type") // Consume only after the intended family member logs in.
+        val date = intent.getStringExtra("quizDate")
+        val subject = intent.getStringExtra("subject")
+        if (type == QuizReminder.NUDGE && !QuizReminder.validTarget(date, subject)) {
+            toast("퀴즈 날짜를 확인할 수 없습니다."); return
+        }
+        openQuiz(fromReminder = true, quizDate = if (type == QuizReminder.NUDGE) date else null,
+            subject = if (type == QuizReminder.NUDGE) subject else null)
     }
 
     private fun showLogin() {

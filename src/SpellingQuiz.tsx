@@ -179,13 +179,14 @@ export default function SpellingQuiz({
     const ref = doc(db, 'scheduleDays', selectedDate);
     let active = true;
     const stop = onSnapshot(ref, snap => { if (active) setSelectedRow({ ...snap.data(), date: selectedDate } as DayRow); }, err => { if (active) setError('퀴즈를 불러오지 못했습니다: ' + err.message); });
-    void runTransaction(db, async tx => {
+    void getDocs(query(collection(db, 'scheduleDays'), where('date', '>=', shiftedDay(selectedDate, -30)), where('date', '<', selectedDate))).then(history => runTransaction(db, async tx => {
       const snap = await tx.get(ref), row = snap.data() as DayRow | undefined;
+      const previous = history.docs.map(d => d.data() as DayRow).sort((a, b) => a.date.localeCompare(b.date));
       const patch: Partial<DayRow> = {};
-      if (selectedDate >= SPELLING_START_DAY && !row?.spellingQuiz) patch.spellingQuiz = fallbackQuiz(selectedDate, []);
-      if (selectedDate >= ENGLISH_START_DAY && !row?.englishQuiz) patch.englishQuiz = fallbackEnglishQuiz(selectedDate, []);
+      if (selectedDate >= SPELLING_START_DAY && !row?.spellingQuiz) patch.spellingQuiz = fallbackQuiz(selectedDate, previous.flatMap(d => d.spellingQuiz ? [d.spellingQuiz] : []));
+      if (selectedDate >= ENGLISH_START_DAY && !row?.englishQuiz) patch.englishQuiz = fallbackEnglishQuiz(selectedDate, previous.flatMap(d => d.englishQuiz ? [d.englishQuiz] : []));
       if (Object.keys(patch).length) tx.set(ref, { ...patch, date: selectedDate }, { merge: true });
-    }).catch(err => { if (active) setError('지난 퀴즈 준비에 실패했습니다: ' + err.message); });
+    })).catch(err => { if (active) setError('지난 퀴즈 준비에 실패했습니다: ' + err.message); });
     return () => { active = false; stop(); };
   }, [selectedDate, today]);
 
@@ -315,8 +316,9 @@ export default function SpellingQuiz({
   }
 
   const viewTitle = selectedDate === today ? "오늘" : selectedDate;
-  const familyStats = people.map(p => ({ ...p, stats: analyzeLearning(allQuizDays, p.id) }));
-  const review = analyzeLearning(allQuizDays, reviewMember, reviewSubject === 'total' ? undefined : reviewSubject);
+  const analyticsDays = allQuizDays.filter(day => day.date >= historyFrom);
+  const familyStats = people.map(p => ({ ...p, stats: analyzeLearning(analyticsDays, p.id) }));
+  const review = analyzeLearning(analyticsDays, reviewMember, reviewSubject === 'total' ? undefined : reviewSubject);
   const completed = Number(!!todayQuiz?.submissions?.[member]) + Number(!!todayEnglishQuiz?.submissions?.[member]);
   const wrongCard = (q: WrongQuestion, index: number) => <details className="learning-wrong-card" key={q.key}>
     <summary><span className="learning-number">{index + 1}</span><span><small>{q.subject === 'spelling' ? '맞춤법' : '영어'} · 최근 오답 {q.lastWrongDate}</small><b>{q.prompt}</b></span><span className="learning-wrong-count">{q.wrong}회 틀림<small>{q.attempts}회 응시 · 오답률 {Math.round(q.wrong / q.attempts * 100)}%</small><em>해설 보기 ⌄</em></span></summary>

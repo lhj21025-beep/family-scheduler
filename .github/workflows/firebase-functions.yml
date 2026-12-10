@@ -52,4 +52,4 @@ jobs:
         run: npm test
 
       - name: Deploy scheduler, homework completion, and daily quiz functions
-        run: npx --yes firebase-tools@13.35.1 deploy --only functions:sendScheduleReminders,functions:notifyDailyHomeworkComplete,functions:generateDailySpellingQuiz,functions:sendDailyQuizReminders --project family-scheduler-44a8e --non-interactive
+        run: npx --yes firebase-tools@13.35.1 deploy --only functions:sendScheduleReminders,functions:notifyDailyHomeworkComplete,functions:generateDailySpellingQuiz,functions:sendDailyQuizReminders,functions:sendQuizCompletionNudge --project family-scheduler-44a8e --non-interactive

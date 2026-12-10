@@ -8,7 +8,8 @@ import { ENGLISH_START_DAY, fallbackEnglishQuiz, needsEnglishQuiz } from "./engl
 import { rankingMonths, rankingMonthRange, rankingWeeks, rankingWeekRange } from "./rankingPeriod";
 import "./spelling.css";
 import { analyzeLearning, type WrongQuestion } from "./quizAnalytics";
-import { firstMissingSubject } from "./quizReminder";
+import { firstMissingSubject, type QuizTarget } from "./quizReminder";
+import QuizCompletion from './QuizCompletion';
 
 const people: { id: SpellingMember; label: string }[] = [
   { id: "me", label: "아빠" },
@@ -29,8 +30,8 @@ function weekStart(day: string): string {
 }
 
 export default function SpellingQuiz({
-  member, close, fromReminder = false,
-}: { member: SpellingMember; close: () => void; fromReminder?: boolean }) {
+  member, close, fromReminder = false, initialTarget = null,
+}: { member: SpellingMember; close: () => void; fromReminder?: boolean; initialTarget?: QuizTarget | null }) {
   const today = kstDay();
   const [todayQuiz, setTodayQuiz] = useState<DailySpellingQuiz | null>(null);
   const [todayEnglishQuiz, setTodayEnglishQuiz] = useState<DailySpellingQuiz | null>(null);
@@ -47,12 +48,13 @@ export default function SpellingQuiz({
   const [rankLoading, setRankLoading] = useState(true);
   const [rankError, setRankError] = useState("");
   const [rankLoadedKey, setRankLoadedKey] = useState("");
-  const [view, setView] = useState<QuizView>("today");
-  const [selectedDate, setSelectedDate] = useState(today);
-  const [subject, setSubject] = useState<QuizSubject>("spelling");
-  const [page, setPage] = useState<'overview' | 'study' | 'review' | 'ranking'>(fromReminder ? 'study' : 'overview');
-  const reminderRouted = useRef(!fromReminder);
-  const [reminderWaiting, setReminderWaiting] = useState(fromReminder);
+  const [view, setView] = useState<QuizView>(initialTarget && initialTarget.quizDate < today ? 'history' : 'today');
+  const [selectedDate, setSelectedDate] = useState(initialTarget?.quizDate ?? today);
+  const [subject, setSubject] = useState<QuizSubject>(initialTarget?.subject ?? 'spelling');
+  const [page, setPage] = useState<'overview' | 'study' | 'completion' | 'review' | 'ranking'>(fromReminder ? 'study' : 'overview');
+  const reminderRouted = useRef(!fromReminder || !!initialTarget);
+  const [reminderWaiting, setReminderWaiting] = useState(fromReminder && !initialTarget);
+  const [selectedRow, setSelectedRow] = useState<DayRow | null>(null);
   const [reviewMember, setReviewMember] = useState<SpellingMember>(member);
   const [reviewSubject, setReviewSubject] = useState<RankSubject>('total');
   const [historyError, setHistoryError] = useState('');
@@ -170,6 +172,23 @@ export default function SpellingQuiz({
     return () => { cancelled = true; stop(); stopHistory(); };
   }, [today, historyFrom]);
 
+  // Direct subscription keeps notification links to old quizzes independent of the analytics window.
+  useEffect(() => {
+    setSelectedRow(null);
+    if (selectedDate === today) return;
+    const ref = doc(db, 'scheduleDays', selectedDate);
+    let active = true;
+    const stop = onSnapshot(ref, snap => { if (active) setSelectedRow({ ...snap.data(), date: selectedDate } as DayRow); }, err => { if (active) setError('퀴즈를 불러오지 못했습니다: ' + err.message); });
+    void runTransaction(db, async tx => {
+      const snap = await tx.get(ref), row = snap.data() as DayRow | undefined;
+      const patch: Partial<DayRow> = {};
+      if (selectedDate >= SPELLING_START_DAY && !row?.spellingQuiz) patch.spellingQuiz = fallbackQuiz(selectedDate, []);
+      if (selectedDate >= ENGLISH_START_DAY && !row?.englishQuiz) patch.englishQuiz = fallbackEnglishQuiz(selectedDate, []);
+      if (Object.keys(patch).length) tx.set(ref, { ...patch, date: selectedDate }, { merge: true });
+    }).catch(err => { if (active) setError('지난 퀴즈 준비에 실패했습니다: ' + err.message); });
+    return () => { active = false; stop(); };
+  }, [selectedDate, today]);
+
   const todayRow = useMemo<DayRow | undefined>(() => {
     const historyToday = days.find(d => d.date === today);
     return historyToday ?? (todayQuiz || todayEnglishQuiz ? {
@@ -183,8 +202,9 @@ export default function SpellingQuiz({
     const map = new Map<string, DayRow>();
     days.forEach(day => map.set(day.date, day));
     if (todayRow) map.set(today, todayRow);
+    if (selectedRow?.date === selectedDate) map.set(selectedDate, selectedRow);
     return [...map.values()].filter(day => !!day.spellingQuiz || !!day.englishQuiz).sort((a, b) => b.date.localeCompare(a.date));
-  }, [days, todayRow, today]);
+  }, [days, todayRow, today, selectedRow, selectedDate]);
 
   const missedDays = useMemo(
     () => allQuizDays.filter(day => {
@@ -318,8 +338,10 @@ export default function SpellingQuiz({
         </header>
 
         <nav className="learning-navigation" aria-label="학습 메뉴">
-          {(['overview', 'study', 'review', 'ranking'] as const).map((key, i) => <button key={key} className={page === key ? 'active' : ''} aria-pressed={page === key} onClick={() => setPage(key)}>{['요약', '문제 풀기', '오답 분석', '순위'][i]}</button>)}
+          {(['overview', 'study', 'completion', 'review', 'ranking'] as const).map((key, i) => <button key={key} className={page === key ? 'active' : ''} aria-pressed={page === key} onClick={() => setPage(key)}>{['요약', '문제 풀기', '완료 현황', '오답 분석', '순위'][i]}</button>)}
         </nav>
+
+        {page === 'completion' && <QuizCompletion member={member} />}
 
         {(page === 'overview' || page === 'study') && <>
         <div className="spelling-summary-grid">
@@ -331,7 +353,8 @@ export default function SpellingQuiz({
 
         {page === 'overview' && <>
           <section className="learning-hero"><div><small>DAILY LEARNING</small><h2>매일 6문제, 차곡차곡.</h2><p>오늘 {completed}/2과목 완료 · 맞춤법과 영어를 함께 공부해요.</p><progress max={2} value={completed} aria-label="오늘 과목 완료율" /></div><button onClick={() => { setSubject(todayQuiz?.submissions?.[member] ? 'english' : 'spelling'); selectView('today'); setPage('study'); }}>{completed === 2 ? '오늘 결과 보기' : '오늘 문제 풀기'} →</button></section>
-          <div className="learning-section-head"><h3>우리 가족 학습 현황</h3><small>최근 1년 · 제출한 답안 기준</small></div>
+          <button className="spelling-entry" onClick={() => setPage('completion')}>가족별 오늘·지난 날짜 완료 현황 →</button>
+          <div className="learning-section-head"><h3>우리 가족 누적 학습</h3><small>최근 1년 · 제출한 답안 기준</small></div>
           {historyLoading ? <p role="status">학습 기록을 불러오는 중…</p> : historyError ? <p role="alert">{historyError}</p> : <div className="learning-family-grid">{familyStats.map(p => <button className="learning-family-card" key={p.id} onClick={() => { setReviewMember(p.id); setReviewSubject('total'); setPage('review'); }}><span className="learning-avatar">{p.label.slice(0, 1)}</span><h3>{p.label}</h3><strong>{p.stats.accuracy === null ? '—' : `${p.stats.accuracy}%`}</strong><small>정답률 · {p.stats.answered}문제 응시</small><div className="learning-mini-bar"><i style={{ width: `${p.stats.accuracy ?? 0}%` }} /></div><p>{p.stats.wrong}회 오답 · {p.stats.questions.length}개 복습 문제</p><span className="learning-top-topic">{p.stats.questions[0] ? `많이 틀린 문제: ${p.stats.questions[0].prompt}` : p.stats.answered ? '틀린 문제가 없어요.' : '아직 응시 기록이 없어요.'}</span><b className="learning-link">오답과 해설 보기 →</b></button>)}</div>}
         </>}
 

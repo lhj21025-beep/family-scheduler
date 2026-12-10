@@ -60,3 +60,15 @@ test('cold-start notification opens quiz URL; unrelated links are rejected', asy
   await w.fire('notificationclick', { notification: { close() {}, data: { link: 'https://other.example/' } } });
   assert.equal(w.opened.length, 1);
 });
+test('historical nudge uses delivery date for freshness and preserves the exact quiz link', async () => {
+  const nudge = { type: 'quiz_completion_nudge', memberId: 'son', quizDate: '2026-11-20', subject: 'english', sentDate: '2026-12-09', link: link + '&quizDate=2026-11-20&subject=english' };
+  const w = worker();
+  await w.fire('push', { data: { json: () => ({ data: nudge }) } });
+  assert.equal(w.shown.length, 1); assert.equal(w.shown[0][1].data.link, nudge.link);
+  for (const changed of [{ sentDate: '2026-12-08' }, { memberId: 'me' }, { quizDate: '2026-11-31' }, { quizDate: '2026-11-16' }, { subject: 'bad' }]) {
+    await w.fire('push', { data: { json: () => ({ data: { ...nudge, ...changed } }) } });
+  }
+  assert.equal(w.shown.length, 1);
+  await w.fire('notificationclick', { notification: { close() {}, data: { link: nudge.link } } });
+  assert.deepEqual(w.opened, [nudge.link]);
+});

@@ -1,4 +1,4 @@
-const CACHE = 'family-scheduler-v4'
+const CACHE = 'family-scheduler-v5'
 const SESSION_CACHE = 'family-push-session-v1'
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', './manifest.webmanifest'])))
@@ -19,12 +19,19 @@ self.addEventListener('push', event => {
   try { raw = event.data?.json() ?? {} } catch { return }
   event.waitUntil((async () => {
     const data = raw.data ?? {}
-    if (data.type === 'daily_quiz_reminder') {
+    if (data.type === 'daily_quiz_reminder' || data.type === 'quiz_completion_nudge') {
       const cache = await caches.open(SESSION_CACHE)
       const saved = await cache.match(new URL('./__push_member__', self.registration.scope).href)
       const session = saved ? await saved.json() : null
       const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10)
-      if (!session?.member || session.member !== data.memberId || data.date !== today) return
+      if (!session?.member || session.member !== data.memberId) return
+      if (data.type === 'daily_quiz_reminder' && data.date !== today) return
+      if (data.type === 'quiz_completion_nudge') {
+        const parsed = new Date(data.quizDate + 'T00:00:00Z')
+        if (data.sentDate !== today || !['spelling', 'english'].includes(data.subject) || !/^\d{4}-\d{2}-\d{2}$/.test(data.quizDate) ||
+            !Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== data.quizDate || data.quizDate > today ||
+            data.quizDate < (data.subject === 'english' ? '2026-11-17' : '2026-10-22')) return
+      }
     }
     const notification = raw.notification ?? raw
     const title = notification.title ?? data.title ?? '우리 가족 스케줄러'

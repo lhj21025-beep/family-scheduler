@@ -24,7 +24,7 @@ import {
 } from "firebase/firestore";
 import { auth, db } from "./firebase";
 import SpellingQuiz from "./SpellingQuiz";
-import { quizLinkMember } from "./quizReminder";
+import { quizLinkMember, quizLinkTarget, canDisplayQuizPush, type QuizTarget } from "./quizReminder";
 import { kstDay } from "./spellingQuiz";
 import { uniqueRegistrations, registrationSummary } from "./registration";
 import { eventsInRange, eventOverlapsRange } from "./eventRange";
@@ -288,6 +288,7 @@ export default function App() {
   const [googleSyncStatus, setGoogleSyncStatus] = useState("");
   const [spellingOpen, setSpellingOpen] = useState(false);
   const [quizFromReminder, setQuizFromReminder] = useState(false);
+  const [quizTarget, setQuizTarget] = useState<QuizTarget | null>(null);
   const [quizEntryKey, setQuizEntryKey] = useState(0);
   const [homeworkRepeat, setHomeworkRepeat] = useState<Repeat>("daily");
   const [homeworkAlternateRepeat, setHomeworkAlternateRepeat] = useState(false);
@@ -493,9 +494,12 @@ export default function App() {
       return;
     }
     const url = new URL(window.location.href);
-    url.searchParams.delete('openQuiz'); url.searchParams.delete('member');
+    const target = quizLinkTarget(url.search, kstDay());
+    if (url.searchParams.has('quizDate') && !target) { flash('퀴즈 날짜를 확인할 수 없습니다.'); return; }
+    ['openQuiz', 'member', 'quizDate', 'subject'].forEach(key => url.searchParams.delete(key));
     window.history.replaceState(null, '', url);
     setQuizFromReminder(true);
+    setQuizTarget(target);
     setQuizEntryKey(key => key + 1);
     setSpellingOpen(true);
   }, [currentMember]);
@@ -505,8 +509,7 @@ export default function App() {
     let disposed = false;
     void listenForegroundPush((title, body, data) => {
       if (disposed) return;
-      if (data.type === 'daily_quiz_reminder' &&
-          (data.memberId !== currentMember || data.date !== kstDay())) return;
+      if (!canDisplayQuizPush(data, currentMember, kstDay())) return;
       flash(title);
       if ("Notification" in window && Notification.permission === "granted") {
         void navigator.serviceWorker.ready.then(registration => registration.showNotification(title, {
@@ -1764,8 +1767,8 @@ export default function App() {
       )}
       {notice && <div className="toast">✓ {notice}</div>}
       {spellingOpen && currentMember && (
-        <SpellingQuiz key={quizEntryKey} member={currentMember} fromReminder={quizFromReminder}
-          close={() => { setSpellingOpen(false); setQuizFromReminder(false); }} />
+        <SpellingQuiz key={quizEntryKey} member={currentMember} fromReminder={quizFromReminder} initialTarget={quizTarget}
+          close={() => { setSpellingOpen(false); setQuizFromReminder(false); setQuizTarget(null); }} />
       )}
       {homeworkOpen && (
         <div

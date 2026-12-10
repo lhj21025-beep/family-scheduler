@@ -273,3 +273,4 @@ export const notifyDailyHomeworkComplete = onDocumentUpdated(
 
 export { generateDailySpellingQuiz } from './spelling-ai.js'
 export { sendDailyQuizReminders } from './daily-quiz-reminder.js'
+export { sendQuizCompletionNudge } from './quiz-nudge.js'

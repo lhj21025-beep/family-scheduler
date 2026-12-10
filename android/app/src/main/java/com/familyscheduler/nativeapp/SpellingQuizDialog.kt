@@ -35,6 +35,7 @@ class SpellingQuizDialog(
     private var reviewSubject = "total"
     private var screenRequest = 0
     private var cachedQuiz: Map<*, *>? = null
+    private val completionView = QuizCompletionView(activity, member)
     private var rankingMode = "주간"
     private var rankingSubject = "전체"
     private var rankingMonth = YearMonth.from(today)
@@ -177,7 +178,7 @@ class SpellingQuizDialog(
         dialog = AlertDialog.Builder(activity).setTitle("매일 학습 대시보드")
             .setView(ScrollView(activity).apply { setBackgroundColor(0xFFF5F7FB.toInt()); addView(box) })
             .setNegativeButton("닫기", null).create()
-        dialog.setOnDismissListener { screenRequest++; onClosed() }
+        dialog.setOnDismissListener { screenRequest++; completionView.close(); onClosed() }
         dialog.show()
         dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         load()
@@ -239,8 +240,10 @@ class SpellingQuizDialog(
     private fun render(quiz: Map<*, *>) {
         cachedQuiz = quiz
         screenRequest++
+        completionView.close()
         box.removeAllViews()
         addNavigation()
+        if (page == "completion") { completionView.show(box); return }
         if (page == "overview" || page == "review") { renderAnalytics(); return }
         if (page == "ranking") { renderRanking(); return }
         val questions = (quiz["questions"] as? List<*>)?.mapNotNull {
@@ -402,16 +405,20 @@ class SpellingQuizDialog(
         loadRanking(ranks)
     }
 
-    private fun refreshPage() { cachedQuiz?.let { render(it) } ?: load() }
+    private fun refreshPage() {
+        if (page == "completion") {
+            screenRequest++; completionView.close(); box.removeAllViews(); addNavigation(); completionView.show(box)
+        } else { completionView.close(); cachedQuiz?.let { render(it) } ?: load() }
+    }
 
     private fun addNavigation() {
         box.addView(text("$today · ${members.firstOrNull { it.first == member }?.second.orEmpty()}의 작은 공부 습관", 12f))
         val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("overview" to "요약", "study" to "문제 풀기", "review" to "오답 분석", "ranking" to "순위").forEach { (key, label) ->
+        listOf("overview" to "요약", "study" to "문제 풀기", "completion" to "완료 현황", "review" to "오답 분석", "ranking" to "순위").forEach { (key, label) ->
             row.addView(navButton(label, page == key) { page = key; refreshPage() },
-                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(3, 0, 3, 10) })
+                LinearLayout.LayoutParams((78 * activity.resources.displayMetrics.density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(3, 0, 3, 10) })
         }
-        box.addView(row)
+        box.addView(HorizontalScrollView(activity).apply { isHorizontalScrollBarEnabled = false; addView(row) })
     }
 
     private fun navButton(label: String, active: Boolean, action: () -> Unit) = Button(activity).apply {
@@ -457,7 +464,8 @@ class SpellingQuizDialog(
                         addView(text(status.joinToString("     "), 13f))
                         addView(navButton(if (completed == 2) "오늘 결과 보기 →" else "오늘 문제 풀기 →", true) { page = "study"; load(today) })
                     }
-                    body.addView(text("우리 가족 학습 현황", 18f, true))
+                    body.addView(navButton("가족별 오늘·지난 날짜 완료 현황 →", false) { page = "completion"; refreshPage() })
+                    body.addView(text("우리 가족 누적 학습", 18f, true))
                     body.addView(text("최근 1년 · 제출한 답안 기준 · 가족 카드를 누르면 오답과 해설을 볼 수 있어요.", 12f))
                     members.forEach { (id, name) ->
                         val result = stats(id)

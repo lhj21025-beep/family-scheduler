@@ -73,7 +73,7 @@ internal class QuizCompletionView(private val activity: Activity, private val me
                 sending = true; render()
                 FirebaseFunctions.getInstance("asia-northeast3").getHttpsCallable("sendQuizCompletionNudge")
                     .call(mapOf("memberId" to id, "quizDate" to date, "subject" to subject))
-                    .addOnCompleteListener(activity) { task ->
+                    .addOnCompleteListener { task ->
                         sending = false
                         val message = if (task.isSuccessful) when ((task.result.getData() as? Map<*, *>)?.get("status")) {
                             "sent" -> "$name 님에게 독려 알림을 보냈어요."

@@ -4,7 +4,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { db, firebaseApp } from './firebase';
 import { kstDay, shiftedDay } from './spellingQuiz';
 import type { QuizMember, QuizSubject } from './quizReminder';
-import { completionStatus, family, monthDates, QUIZ_START, subjects, submittedTime, type CompletionDay } from './quizCompletion';
+import { completionStatus, family, monthDates, QUIZ_START, subjects, submittedTime, type CompletionDay } from './quizCompletionModel';
 import './quizCompletion.css';
 
 type Target = { memberId: QuizMember; quizDate: string; subject: QuizSubject; name: string; label: string };

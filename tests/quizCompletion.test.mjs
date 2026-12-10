@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { completionStatus, monthDates, submittedTime } from '../src/quizCompletion.ts';
+import { completionStatus, monthDates, submittedTime } from '../src/quizCompletionModel.ts';
 import { canDisplayQuizPush, quizLinkTarget, validQuizTarget } from '../src/quizReminder.ts';
 test('completion is per date, member and subject; zero scores count as submitted', () => {
   const data = { spellingQuiz: { submissions: { son: { score: 0, submittedAt: '2026-12-10T01:00:00Z' } } } };

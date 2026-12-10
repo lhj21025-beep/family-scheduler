@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "npm run test:registration && npm run test:spelling && npm run test:ranking && npm run test:event-range && npm run test:quiz-reminder && tsc -b && vite build",
-    "test:quiz-reminder": "node --experimental-strip-types --test tests/quizReminder.test.mjs tests/quizCompletion.test.mjs",
+    "test:quiz-reminder": "node --experimental-strip-types --test tests/quizReminder.test.mjs tests/quizCompletion.test.mjs && node tests/quizCompletionUI.test.cjs",
     "test:event-range": "node --experimental-strip-types --test tests/eventRange.test.mjs",
     "preview": "vite preview",
     "test:registration": "node --experimental-strip-types --test tests/registration.test.mjs",

@@ -75,7 +75,7 @@ internal class QuizCompletionView(private val activity: Activity, private val me
                     .call(mapOf("memberId" to id, "quizDate" to date, "subject" to subject))
                     .addOnCompleteListener(activity) { task ->
                         sending = false
-                        val message = if (task.isSuccessful) when ((task.result.data as? Map<*, *>)?.get("status")) {
+                        val message = if (task.isSuccessful) when ((task.result.getData() as? Map<*, *>)?.get("status")) {
                             "sent" -> "$name 님에게 독려 알림을 보냈어요."
                             "already_completed" -> "이미 완료한 퀴즈예요. 알림을 보내지 않았어요."
                             "no_device" -> "알림을 받을 기기가 없어요. 상대방이 앱에서 로그인하고 알림을 켜야 해요."

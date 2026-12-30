@@ -1,11 +1,11 @@
 import { auth, db } from "./firebase";
 import { deleteField, doc, FieldPath, getDoc, writeBatch } from "firebase/firestore";
+import { SCHOOL_PREFIX, isSchoolTitle, calendarImportMembers, calendarImportFingerprintFields } from "./schoolCalendar";
 
 const OWNER_EMAIL = "lhj21025@gmail.com";
 const FAMILY_ID = "family-main";
 const STATE_REF = () => doc(db, "googleCalendarSync", "dad");
 const FAMILY_TAG = "[가족]";
-const SCHOOL_PREFIX = "[안민초]";
 const GOOGLE_SCOPE = "openid email https://www.googleapis.com/auth/calendar.readonly";
 type GoogleEvent = {
   id: string; status?: string; summary?: string; visibility?: string;
@@ -116,7 +116,7 @@ export async function syncGoogleFamilyCalendar(): Promise<SyncResult> {
         e.status === "cancelled" ||
         (visibility !== "default" && visibility !== "public") ||
         !e.summary ||
-        !(e.summary.includes(FAMILY_TAG) || e.summary.trimStart().startsWith(SCHOOL_PREFIX)) ||
+        !(e.summary.includes(FAMILY_TAG) || isSchoolTitle(e.summary)) ||
         !e.start
       ) continue;
       const start = e.start.date ? `${e.start.date}T00:00` : localTime(e.start.dateTime!);
@@ -129,14 +129,14 @@ export async function syncGoogleFamilyCalendar(): Promise<SyncResult> {
       const id = "gcal_" + await digest(stableFields);
       const value: Record<string, unknown> = {
         id, title, start, allDay: !!e.start.date,
-        memberIds: ["me"], kind: "event", repeat: "none", familyId: FAMILY_ID,
+        memberIds: calendarImportMembers(title), kind: "event", repeat: "none", familyId: FAMILY_ID,
         googleImported: true, googleCalendarId: cal.id, googleEventId: e.id,
         createdBy: auth.currentUser.uid,
       };
       if (end) value.end = end;
       if (e.location) value.location = e.location;
       if (e.description) value.memo = e.description;
-      const fingerprint = await digest(stableFields);
+      const fingerprint = await digest(calendarImportFingerprintFields(stableFields, title));
       fresh.set(id, { day: start.slice(0, 10), fingerprint, event: value });
     }
   }

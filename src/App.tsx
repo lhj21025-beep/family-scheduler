@@ -29,6 +29,7 @@ import { kstDay } from "./spellingQuiz";
 import { uniqueRegistrations, registrationSummary } from "./registration";
 import { eventsInRange, eventOverlapsRange } from "./eventRange";
 import { syncGoogleFamilyCalendar } from "./googleCalendarSync";
+import { membersAfterTitleChange } from "./schoolCalendar";
 import { listenForegroundPush, registerPushForMember } from "./fcm";
 
 type MemberId = "me" | "wife" | "son";
@@ -2157,7 +2158,8 @@ export default function App() {
                         onFocus={selectAllText}
                         onClick={selectAllText}
                         onChange={(e) =>
-                          setModal({ ...modal, title: e.target.value })
+                          setModal({ ...modal, title: e.target.value,
+                            memberIds: membersAfterTitleChange(modal.title, e.target.value, modal.memberIds) })
                         }
                       />
                     </label>

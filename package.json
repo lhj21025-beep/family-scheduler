@@ -5,13 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run test:registration && npm run test:spelling && npm run test:ranking && npm run test:event-range && npm run test:quiz-reminder && tsc -b && vite build",
+    "build": "npm run test:school-calendar && npm run test:registration && npm run test:spelling && npm run test:ranking && npm run test:event-range && npm run test:quiz-reminder && tsc -b && vite build",
     "test:quiz-reminder": "node --experimental-strip-types --test tests/quizReminder.test.mjs tests/quizCompletion.test.mjs && node tests/quizCompletionUI.test.cjs",
     "test:event-range": "node --experimental-strip-types --test tests/eventRange.test.mjs",
     "preview": "vite preview",
     "test:registration": "node --experimental-strip-types --test tests/registration.test.mjs",
     "test:spelling": "node --experimental-strip-types --test tests/spelling.test.mjs",
-    "test:ranking": "node --experimental-strip-types --test tests/ranking.test.mjs"
+    "test:ranking": "node --experimental-strip-types --test tests/ranking.test.mjs",
+    "test:school-calendar": "node --experimental-strip-types --test tests/schoolCalendar.test.mjs"
   },
   "dependencies": {
     "@fullcalendar/core": "^6.1.19",

@@ -4,7 +4,8 @@ import { deleteField, doc, FieldPath, getDoc, writeBatch } from "firebase/firest
 const OWNER_EMAIL = "lhj21025@gmail.com";
 const FAMILY_ID = "family-main";
 const STATE_REF = () => doc(db, "googleCalendarSync", "dad");
-const KEYWORD = "[가족]";
+const FAMILY_TAG = "[가족]";
+const SCHOOL_PREFIX = "[안민초]";
 const GOOGLE_SCOPE = "openid email https://www.googleapis.com/auth/calendar.readonly";
 type GoogleEvent = {
   id: string; status?: string; summary?: string; visibility?: string;
@@ -114,12 +115,13 @@ export async function syncGoogleFamilyCalendar(): Promise<SyncResult> {
       if (
         e.status === "cancelled" ||
         (visibility !== "default" && visibility !== "public") ||
-        !e.summary?.includes(KEYWORD) ||
+        !e.summary ||
+        !(e.summary.includes(FAMILY_TAG) || e.summary.trimStart().startsWith(SCHOOL_PREFIX)) ||
         !e.start
       ) continue;
       const start = e.start.date ? `${e.start.date}T00:00` : localTime(e.start.dateTime!);
       const end = e.end?.date ? `${e.end.date}T00:00` : e.end?.dateTime ? localTime(e.end.dateTime) : undefined;
-      const title = e.summary.split(KEYWORD).join("").trim();
+      const title = e.summary.split(FAMILY_TAG).join("").trim();
       const stableFields = [
         title, start, end ?? "", String(!!e.start.date),
         e.location ?? "", e.description ?? "",
@@ -178,7 +180,7 @@ export async function syncGoogleFamilyCalendar(): Promise<SyncResult> {
   }
   await import("firebase/firestore").then(({setDoc}) => setDoc(STATE_REF(), {
     items: nextIndex, lastSyncedAt: new Date().toISOString(),
-    ownerEmail: OWNER_EMAIL, keyword: KEYWORD, allowedVisibility: ["default", "public"],
+    ownerEmail: OWNER_EMAIL, keywords: [FAMILY_TAG, SCHOOL_PREFIX], allowedVisibility: ["default", "public"],
   }));
   return result;
 }
